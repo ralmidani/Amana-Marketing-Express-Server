@@ -1,0 +1,96 @@
+➜  Amana-Marketing-Express-Server git:(main) ✗ npm install pg
+
+added 14 packages, and audited 89 packages in 1s
+
+14 packages are looking for funding
+  run `npm fund` for details
+
+found 0 vulnerabilities
+➜  Amana-Marketing-Express-Server git:(main) ✗ createdb amana_marketing
+➜  Amana-Marketing-Express-Server git:(main) ✗ psql
+psql (14.12 (Postgres.app))
+Type "help" for help.
+
+ragheed=# \c amana_marketing 
+You are now connected to database "amana_marketing" as user "ragheed".
+amana_marketing=# \i /Users/ragheed/Code/Amana-Marketing-Express-Server/data/schema.sql
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+amana_marketing=# ^D\q
+➜  Amana-Marketing-Express-Server git:(main) ✗ node data/migrate.js 
+➜  Amana-Marketing-Express-Server git:(main) ✗ psql
+psql (14.12 (Postgres.app))
+Type "help" for help.
+amana_marketing=# ^D\q
+➜  Amana-Marketing-Express-Server git:(main) ✗ node data/migrate.js
+Reading data from marketing-data.json...
+Migrated company_info.
+Migrated marketing_stats.
+Migrated market_insights.
+Migrated campaign 1: Takchita Collection - Beautiful Designs
+Migrated campaign 2: Kaftan Wedding Dresses - Elegant Styles
+Migrated campaign 3: Cotton Embroidered Abayas - Traditional Style
+Migrated campaign 4: Syrian Wedding Dresses - Quality & Style
+Migrated campaign 5: Kaftan Bridesmaid Collection
+Migrated campaign 6: Jalabiya Sets for Bridesmaids
+Migrated campaign 7: Modest Bridesmaid Abayas
+Migrated campaign 8: Henna Night Special Dresses
+Migrated campaign 9: White Thobe Collection - Classic Style
+Migrated campaign 10: Bisht Ceremonial Wear - Traditional
+Migrated campaign 11: Cotton Dishdasha Wedding Collection
+Migrated campaign 12: Lebanese Sherwal Suits
+Migrated campaign 13: Matching Thobe Groomsmen Sets
+Migrated campaign 14: Kaftan Groomsmen Styles
+Migrated campaign 15: Jordanian Wedding Attire for Men
+Migrated campaign 16: Bridal Hijab Collection
+Migrated campaign 17: Khussa Wedding Shoes - Traditional
+Migrated campaign 18: Agal & Ghutra Sets - Classic
+Migrated campaign 19: Mother Kaftan Collection
+Migrated campaign 20: Embroidered Mother Dresses
+Migrated campaign 21: Plus Size Wedding Guest Abayas
+Migrated campaign 22: Little Princess Kaftan Collection
+Migrated campaign 23: Little Gentleman Thobe Collection
+Migrated campaign 24: Special Student Discount - 40% Off
+Migrated campaign 25: Previous Customers - New Arrivals
+Migrated campaign 26: Wedding Season Sale - 50% Off
+Data migration completed successfully!
+➜  Amana-Marketing-Express-Server git:(main) ✗ psql
+psql (14.12 (Postgres.app))
+Type "help" for help.
+
+ragheed=# \c amana_marketing                                                                                                        
+You are now connected to database "amana_marketing" as user "ragheed".
+amana_marketing=# SELECT * from campaigns                                                                                           ;
+amana_marketing=# \x
+Expanded display is on.
+amana_marketing=# SELECT * from campaigns                                                                                           ;
+amana_marketing=# \x
+Expanded display is off.
+amana_marketing=# \x
+Expanded display is on.
+amana_marketing=# ^D\q
+
+➜  Amana-Marketing-Express-Server git:(main) ✗ npm start
+
+➜  Amana-Marketing-Express-Server git:(main) ✗ npm start
+
+➜  Amana-Marketing-Express-Server git:(main) ✗ npm start
+
+➜  Amana-Marketing-Express-Server git:(main) ✗ git switch -c use-sql-instead-of-json
+Switched to a new branch 'use-sql-instead-of-json'
+➜  Amana-Marketing-Express-Server git:(use-sql-instead-of-json) ✗ git add .
+➜  Amana-Marketing-Express-Server git:(use-sql-instead-of-json) ✗ git commit -m "use Gemini to switch from JSON to SQL"
+➜  Amana-Marketing-Express-Server git:(mongodb) ✗ npm install mongodb
+
+➜  Amana-Marketing-Express-Server git:(mongodb) ✗ node /Users/ragheed/Code/Amana-Marketing-Express-Server/migrate-to-mongo.js
+
+➜  Amana-Marketing-Express-Server git:(mongodb) ✗ mongosh
+
+➜  Amana-Marketing-Express-Server git:(mongodb) ✗ npm start

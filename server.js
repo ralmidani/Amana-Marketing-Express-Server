@@ -1,11 +1,45 @@
 const express = require('express')
 const fs = require('fs')
 const path = require('path')
+const { MongoClient } = require('mongodb')
 const { simpleDecrypt } = require('./auth/decrypt.js')
 
 const app = express()
-const port = 3000
+const port = 3001
 
+// MongoDB Configuration
+const mongoUrl = 'mongodb://localhost:27017';
+const dbName = 'amana_marketing';
+const client = new MongoClient(mongoUrl);
+let db;
+
+// Connect to MongoDB when the application starts
+client.connect().then(() => {
+  console.log('Successfully connected to MongoDB');
+  db = client.db(dbName);
+}).catch(err => console.error('Failed to connect to MongoDB', err));
+
+/**
+ * A wrapper for MongoDB operations that logs the query, its execution time, and the result.
+ * @param {string} description - A description of the operation (e.g., "findOne from company_info").
+ * @param {Promise} promise - The MongoDB operation promise to execute.
+ * @returns {Promise<any>} A promise that resolves with the query result.
+ */
+async function logMongoOperation(description, promise) {
+  const start = Date.now();
+  console.log(`[DB] Executing: ${description}`);
+  try {
+    const result = await promise;
+    const duration = Date.now() - start;
+    const resultCount = Array.isArray(result) ? result.length : (result ? 1 : 0);
+    console.log(`[DB] Success: ${description}`, { duration_ms: duration, resultCount });
+    return result;
+  } catch (error) {
+    const duration = Date.now() - start;
+    console.error(`[DB] Error: ${description}`, { duration_ms: duration, error: error.message });
+    throw error;
+  }
+}
 
 
 
@@ -46,14 +80,33 @@ app.get('/', (req, res) => {
 // DATA ACCESS BASIC
 // ------------------------------------------------------------
 // Get the Full Data File
-// Example: GET http://localhost:3000/full-data
-app.get('/full-data', (req, res) => {
-  res.sendFile(__dirname + '/data/marketing-data.json')
+// Example: GET http://localhost:3001/full-data
+app.get('/full-data', async (req, res) => {
+  try {
+    const companyInfo = await logMongoOperation("findOne from company_info", db.collection('company_info').findOne({}));
+    const marketingStats = await logMongoOperation("findOne from marketing_stats", db.collection('marketing_stats').findOne({}));
+    const marketInsights = await logMongoOperation("findOne from market_insights", db.collection('market_insights').findOne({}));
+    const campaigns = await logMongoOperation("find all from campaigns", db.collection('campaigns').find({}).toArray());
+
+    // The filters are static, so we can still read them from the file
+    const filters = JSON.parse(fs.readFileSync(__dirname + '/data/marketing-data.json', 'utf8')).filters;
+
+    res.json({
+      message: "Amana Marketing campaign data retrieved successfully",
+      company_info: companyInfo,
+      marketing_stats: marketingStats,
+      campaigns: campaigns,
+      market_insights: marketInsights,
+      filters: filters
+    });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to fetch data from database' });
+  }
 })
 
 // Get campaign data filtered by ID
-// Example: GET http://localhost:3000/campaign-data?campaignId=2
-app.get('/campaign-data', (req, res) => {
+// Example: GET http://localhost:3001/campaign-data?campaignId=2
+app.get('/campaign-data', async (req, res) => {
   const { campaignId } = req.query
   
   if (!campaignId) {
@@ -73,8 +126,16 @@ app.get('/campaign-data', (req, res) => {
     })
   }
 
-  const data = JSON.parse(fs.readFileSync(__dirname + '/data/marketing-data.json', 'utf8'))
-  const campaign = data.campaigns.find(c => c.id === numericCampaignId)
+  let campaign;
+  try {
+    campaign = await logMongoOperation(
+      `findOne from campaigns with id: ${numericCampaignId}`,
+      db.collection('campaigns').findOne({ id: numericCampaignId })
+    );
+  } catch (error) {
+    console.error('Database query failed:', error);
+    return res.status(500).json({ error: 'Failed to query database' });
+  }
   
   if (!campaign) {
     return res.status(404).json({
@@ -87,8 +148,8 @@ app.get('/campaign-data', (req, res) => {
 })
 
 // Get campaigns filtered by region
-// Example: GET http://localhost:3000/region-data?region=Dubai
-app.get('/region-data', (req, res) => {
+// Example: GET http://localhost:3001/region-data?region=Dubai
+app.get('/region-data', async (req, res) => {
   const { region } = req.query
   
   if (!region) {
@@ -98,34 +159,27 @@ app.get('/region-data', (req, res) => {
     })
   }
 
-  const data = JSON.parse(fs.readFileSync(__dirname + '/data/marketing-data.json', 'utf8'))
-  
-  // Extract regional performance data for the specified region from each campaign
-  const regionalData = []
-  
-  data.campaigns.forEach(campaign => {
-    if (campaign.regional_performance) {
-      const regionPerformance = campaign.regional_performance.find(rp => rp.region === region)
-      if (regionPerformance) {
-        regionalData.push({
+  let regionalData = [];
+  try {
+    const campaigns = await logMongoOperation(
+      `find from campaigns with region: ${region}`,
+      db.collection('campaigns').find({
+        'regional_performance.region': region
+      }).toArray()
+    );
+
+    regionalData = campaigns.flatMap(campaign => 
+      campaign.regional_performance
+        .filter(rp => rp.region === region)
+        .map(rp => ({
           campaign: campaign.id.toString(),
           name: campaign.name,
-          region: regionPerformance.region,
-          country: regionPerformance.country,
-          impressions: regionPerformance.impressions,
-          clicks: regionPerformance.clicks,
-          conversions: regionPerformance.conversions,
-          spend: regionPerformance.spend,
-          revenue: regionPerformance.revenue,
-          ctr: regionPerformance.ctr,
-          conversion_rate: regionPerformance.conversion_rate,
-          cpc: regionPerformance.cpc,
-          cpa: regionPerformance.cpa,
-          roas: regionPerformance.roas
-        })
-      }
-    }
-  })
+          ...rp
+        }))
+    );
+  } catch (error) {
+      return res.status(500).json({ error: 'Database query failed' });
+  }
   
   if (regionalData.length === 0) {
     return res.status(404).json({
@@ -138,9 +192,9 @@ app.get('/region-data', (req, res) => {
 })
 
 // Get creative performance data by creative IDs
-// Example: POST http://localhost:3000/creative-data
+// Example: POST http://localhost:3001/creative-data
 // Body: { "creativeIds": [101, 102, 201] }
-app.post('/creative-data', (req, res) => {
+app.post('/creative-data', async (req, res) => {
   const { creativeIds } = req.body
   
   if (!creativeIds || !Array.isArray(creativeIds)) {
@@ -174,34 +228,40 @@ app.post('/creative-data', (req, res) => {
     })
   }
 
-  const data = JSON.parse(fs.readFileSync(__dirname + '/data/marketing-data.json', 'utf8'))
-  const creativePerformanceData = []
-  
-  // Search through all campaigns and their creatives
-  data.campaigns.forEach(campaign => {
-    if (campaign.creatives) {
+  let creativePerformanceData = [];
+  try {
+    const campaigns = await logMongoOperation(
+      `find from campaigns with creative IDs: ${numericCreativeIds.join(', ')}`,
+      db.collection('campaigns').find({
+        'creatives.id': { $in: numericCreativeIds }
+      }).toArray()
+    );
+
+    campaigns.forEach(campaign => {
       campaign.creatives.forEach(creative => {
         if (numericCreativeIds.includes(creative.id)) {
-          creativePerformanceData.push({
-            campaign_id: campaign.id,
-            campaign_name: campaign.name,
-            campaign_status: campaign.status,
-            campaign_medium: campaign.medium,
-            creative_id: creative.id,
-            creative_name: creative.name,
-            creative_format: creative.format,
-            creative_url: creative.url,
-            performance_score: creative.performance_score,
-            is_primary: creative.is_primary,
-            impressions: creative.impressions,
-            clicks: creative.clicks,
-            ctr: creative.ctr,
-            a_b_test_variant: creative.a_b_test_variant || null
-          })
+            creativePerformanceData.push({
+              campaign_id: campaign.id,
+              campaign_name: campaign.name,
+              campaign_status: campaign.status,
+              campaign_medium: campaign.medium,
+              creative_id: creative.id,
+              creative_name: creative.name,
+              creative_format: creative.format,
+              creative_url: creative.url,
+              performance_score: creative.performance_score,
+              is_primary: creative.is_primary,
+              impressions: creative.impressions,
+              clicks: creative.clicks,
+              ctr: creative.ctr,
+              a_b_test_variant: creative.a_b_test_variant || null
+            });
         }
-      })
-    }
-  })
+      });
+    });
+  } catch (error) {
+      return res.status(500).json({ error: 'Database query failed' });
+  }
   
   if (creativePerformanceData.length === 0) {
     return res.status(404).json({
@@ -230,8 +290,8 @@ app.post('/creative-data', (req, res) => {
 
 
 // Protected route using non-encrypted credentials
-// Example: GET http://localhost:3000/simple-protected-data?username=ahmed_hassan&password=ahmedadmin123
-app.get('/simple-protected-data', (req, res) => {
+// Example: GET http://localhost:3001/simple-protected-data?username=ahmed_hassan&password=ahmedadmin123
+app.get('/simple-protected-data', async (req, res) => {
   try {
     // Extract query parameters
     const { username, password } = req.query
@@ -270,8 +330,13 @@ app.get('/simple-protected-data', (req, res) => {
     // Check user role and respond accordingly
     if (user.role === 'admin') {
       // Admin users get access to the marketing data
-      const marketingDataPath = path.join(__dirname, 'data', 'marketing-data.json')
-      const marketingData = JSON.parse(fs.readFileSync(marketingDataPath, 'utf8'))
+      const companyInfo = await logMongoOperation("findOne from company_info (admin)", db.collection('company_info').findOne({}));
+      const marketingStats = await logMongoOperation("findOne from marketing_stats (admin)", db.collection('marketing_stats').findOne({}));
+      const marketInsights = await logMongoOperation("findOne from market_insights (admin)", db.collection('market_insights').findOne({}));
+      const campaigns = await logMongoOperation("find all from campaigns (admin)", db.collection('campaigns').find({}).toArray());
+      const marketingData = { company_info: companyInfo, marketing_stats: marketingStats, market_insights: marketInsights, campaigns: campaigns };
+      // const marketingDataPath = path.join(__dirname, 'data', 'marketing-data.json')
+      // const marketingData = JSON.parse(fs.readFileSync(marketingDataPath, 'utf8'))
       
       res.json({
         message: "Access granted - Admin user authenticated",
@@ -329,7 +394,7 @@ app.get('/simple-protected-data', (req, res) => {
 //    GET /protected-data?username=invalid_user&password=wrongpass123
 //    Expected: 404 Not Found with "User not found" message
 //
-app.get('/encrypted-protected-data', (req, res) => {
+app.get('/encrypted-protected-data', async (req, res) => {
   try {
     // Extract query parameters
     const { username, password } = req.query
@@ -371,8 +436,13 @@ app.get('/encrypted-protected-data', (req, res) => {
     // Check user role and respond accordingly
     if (user.role === 'admin') {
       // Admin users get access to the marketing data
-      const marketingDataPath = path.join(__dirname, 'data', 'marketing-data.json')
-      const marketingData = JSON.parse(fs.readFileSync(marketingDataPath, 'utf8'))
+      const companyInfo = await logMongoOperation("findOne from company_info (encrypted admin)", db.collection('company_info').findOne({}));
+      const marketingStats = await logMongoOperation("findOne from marketing_stats (encrypted admin)", db.collection('marketing_stats').findOne({}));
+      const marketInsights = await logMongoOperation("findOne from market_insights (encrypted admin)", db.collection('market_insights').findOne({}));
+      const campaigns = await logMongoOperation("find all from campaigns (encrypted admin)", db.collection('campaigns').find({}).toArray());
+      const marketingData = { company_info: companyInfo, marketing_stats: marketingStats, market_insights: marketInsights, campaigns: campaigns };
+      // const marketingDataPath = path.join(__dirname, 'data', 'marketing-data.json')
+      // const marketingData = JSON.parse(fs.readFileSync(marketingDataPath, 'utf8'))
       
       res.json({
         message: "Access granted - Admin user authenticated",
@@ -425,5 +495,5 @@ app.get('/encrypted-protected-data', (req, res) => {
 
 
 app.listen(port, () => {
-  console.log(`Example app listening on port ${port}`)
+  console.log(`Server listening on port ${port}`)
 })
